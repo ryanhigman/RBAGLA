@@ -721,7 +721,7 @@ var LOGO_B64 = "iVBORw0KGgoAAAANSUhEUgAAANsAAAEDCAMAAACLR4GEAAAAYFBMVEX////7+/vq
     try { t = now.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }); } catch (e) { t = now.toTimeString().slice(0, 5); }
     d.secondBuyer = !$('buyer2-block').hidden;
     var allSigned = d.signatures.buyer1 && (!d.secondBuyer || d.signatures.buyer2);
-    d.stamp = (allSigned ? 'Completed and signed electronically on ' : 'Prepared electronically on ') + today() + ' at ' + t + (allSigned ? '' : '. Buyer signature pending');
+    d.stamp = (allSigned ? 'Completed and signed electronically on ' : 'Prepared electronically on ') + today() + ' at ' + t;
     return { data: d, missing: missing };
   }
 
