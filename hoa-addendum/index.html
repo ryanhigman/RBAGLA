@@ -103,7 +103,7 @@ footer { color: var(--muted); font-size: 14px; padding: 0 4px; display: flex; ju
   <header class="top">
     <div class="brand">Renewal by Andersen</div>
     <h1>HOA, Security System and EPA Contract Addendum</h1>
-    <p class="lede">Complete each section, sign at the bottom, then email or download the signed PDF. The signed PDF is a single page that shows only the options selected.</p>
+    <p class="lede">Complete each section, sign at the bottom, then download the PDF or view it as an image. The signed PDF is a single page that shows only the options selected.</p>
   </header>
 
   <section class="card" aria-labelledby="s-buyer">
@@ -204,7 +204,6 @@ footer { color: var(--muted); font-size: 14px; padding: 0 4px; display: flex; ju
     <h2 id="s-finish"><span class="n">7</span> Finish</h2>
     <div id="problems" class="msg warn" role="alert" hidden></div>
     <div class="actions">
-      <button type="button" id="btn-email">Email signed PDF</button>
       <button type="button" class="primary" id="btn-download">Download signed PDF</button>
       <button type="button" id="btn-image">View as image</button>
     </div>
@@ -219,42 +218,12 @@ footer { color: var(--muted); font-size: 14px; padding: 0 4px; display: flex; ju
       </ol>
       <p class="note">The Agreement Docs screen has to be open before you send the PDF, or it will not attach to the contract.</p>
     </div>
-    <div class="confirm" id="email-confirm" hidden>
-      <p>The signed PDF goes to <span class="addr">sales@rbagla.com</span>, with copies to the sales rep and the customer. It is sent from the mail app on this device.</p>
-      <div class="grid2">
-        <label class="field"><span>Sales rep work email</span><input type="text" id="repEmail" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" maxlength="120" placeholder="first.last@rbagla.com"></label>
-        <label class="field"><span>Customer email</span><input type="text" id="custEmail" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" maxlength="120" placeholder="customer@example.com"></label>
-      </div>
-      <label class="note" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="noCustEmail"> Customer has no email address</label>
-      <label class="field"><span>More copies (optional)</span><input type="text" id="cc" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" maxlength="400" placeholder="spouse@example.com, manager@rbagla.com"><span class="note" style="font-weight:400">Separate addresses with commas.</span></label>
-      <div class="actions"><button type="button" class="primary" id="btn-prepare">Prepare email</button><button type="button" id="btn-cancel-send">Cancel</button></div>
-    </div>
-    <div class="confirm" id="ready" hidden>
-      <h3>The signed PDF is ready</h3>
-      <p><strong>To:</strong> <span class="addr" id="r-to"></span><br><strong>Cc:</strong> <span class="addr" id="r-cc"></span></p>
-      <ol id="share-steps" style="margin:0;padding-left:22px" hidden>
-        <li>Tap Copy addresses.</li>
-        <li>Tap Share PDF and choose Mail.</li>
-        <li>Paste the addresses into the To line and send.</li>
-      </ol>
-      <ol id="draft-steps" style="margin:0;padding-left:22px" hidden>
-        <li>Download the PDF.</li>
-        <li>Open the email draft. The addresses and subject are already filled in.</li>
-        <li>Attach the PDF and send.</li>
-      </ol>
-      <div class="actions">
-        <button type="button" id="btn-copy">Copy addresses</button>
-        <button type="button" class="primary" id="btn-share" hidden>Share PDF</button>
-        <button type="button" id="btn-ready-dl">Download PDF</button>
-        <a id="lnk-draft" class="btnlink" href="#">Open email draft</a>
-      </div>
-    </div>
     <div id="status" class="msg ok" role="status" hidden></div>
     <div id="image-view" hidden>
       <div class="actions" style="justify-content:space-between;align-items:center"><p class="note">Press and hold the image, then tap Save to Photos.</p><button type="button" id="btn-image-close">Close image</button></div>
       <img id="image-img" alt="Signed addendum" style="width:100%;border:1px solid var(--line);background:#fff;margin-top:10px">
     </div>
-    <p class="note">Download saves the signed PDF to the Files app on this device, and then shows how to attach it in rSuite Cloud. Email hands the PDF to the mail app on this device.</p>
+    <p class="note">Download saves the PDF to the Files app on this device, and then shows how to attach it in rSuite Cloud. View as image opens a one-page picture you can save to Photos.</p>
   </section>
 
   <footer>
@@ -586,13 +555,9 @@ var LOGO_B64 = "iVBORw0KGgoAAAANSUhEUgAAANsAAAEDCAMAAACLR4GEAAAAYFBMVEX////7+/vq
 <script>
 (function () {
   'use strict';
-  var SALES = 'sales@rbagla.com';
   var IMAGE_SCALE = 150 / 72; // picture version: letter page at 150 dpi
-  var EMAIL_RE = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/;
   var $ = function (id) { return document.getElementById(id); };
   var busy = false;
-  try { $('repEmail').value = localStorage.getItem('hoa-rep-email') || ''; } catch (e) {}
-  $('noCustEmail').addEventListener('change', function () { $('custEmail').disabled = this.checked; if (this.checked) $('custEmail').value = ''; });
 
   function today() {
     var d = new Date();
@@ -686,9 +651,7 @@ var LOGO_B64 = "iVBORw0KGgoAAAANSUhEUgAAANsAAAEDCAMAAACLR4GEAAAAYFBMVEX////7+/vq
     Array.prototype.forEach.call(document.querySelectorAll('input[type="radio"]'), function (el) { el.checked = false; });
     Object.keys(pads).forEach(function (k) { pads[k].clear(); });
     $('buyer2-block').hidden = true; $('add-buyer2').hidden = false;
-    $('noCustEmail').checked = false; $('custEmail').disabled = false;
-    try { $('repEmail').value = localStorage.getItem('hoa-rep-email') || ''; } catch (e) {}
-    setDates(); syncHoa(); hide('problems'); hide('status'); hide('email-confirm'); stale();
+    setDates(); syncHoa(); hide('problems'); hide('status'); stale();
     window.scrollTo(0, 0);
   });
 
@@ -757,10 +720,9 @@ var LOGO_B64 = "iVBORw0KGgoAAAANSUhEUgAAANsAAAEDCAMAAACLR4GEAAAAYFBMVEX////7+/vq
 
   function setBusy(on) {
     busy = on;
-    ['btn-download', 'btn-email', 'btn-prepare', 'btn-image'].forEach(function (id) { $(id).disabled = on; });
+    ['btn-download', 'btn-image'].forEach(function (id) { $(id).disabled = on; });
   }
-  var ready = null; // { pdf, to, cc, subject, body }
-  function stale() { ready = null; $('ready').hidden = true; $('rsuite-steps').hidden = true; $('image-view').hidden = true; }
+  function stale() { $('rsuite-steps').hidden = true; $('image-view').hidden = true; }
   ['input', 'change', 'pointerdown'].forEach(function (ev) {
     document.addEventListener(ev, function (e) {
       if (e.target && e.target.closest && !e.target.closest('#finish') && !e.target.closest('#btn-reset')) stale();
@@ -792,7 +754,7 @@ var LOGO_B64 = "iVBORw0KGgoAAAANSUhEUgAAANsAAAEDCAMAAACLR4GEAAAAYFBMVEX////7+/vq
   var imageUrl = null;
   $('btn-image').addEventListener('click', async function () {
     if (busy) return;
-    hide('email-confirm'); hide('status');
+    hide('status');
     var c = collect(), tab = null;
     // The new tab has to be opened right at the tap, before the image exists, or Safari blocks it.
     if (!c.missing.length) { try { tab = window.open('', '_blank'); } catch (e) {} }
@@ -820,64 +782,6 @@ var LOGO_B64 = "iVBORw0KGgoAAAANSUhEUgAAANsAAAEDCAMAAACLR4GEAAAAYFBMVEX////7+/vq
   });
   $('btn-image-close').addEventListener('click', function () { $('image-view').hidden = true; });
 
-  $('btn-email').addEventListener('click', function () { hide('status'); stale(); $('email-confirm').hidden = false; $($('repEmail').value ? 'custEmail' : 'repEmail').focus(); });
-  $('btn-cancel-send').addEventListener('click', function () { hide('email-confirm'); });
-
-  $('btn-prepare').addEventListener('click', async function () {
-    if (busy) return;
-    var extra = val('cc').split(/[\s,;]+/).filter(Boolean);
-    var repEmail = val('repEmail'), custEmail = $('noCustEmail').checked ? '' : val('custEmail');
-    if (!EMAIL_RE.test(repEmail)) { show('status', 'Enter the sales rep work email so the rep gets a copy.', 'warn'); $('repEmail').focus(); return; }
-    if (!$('noCustEmail').checked && !EMAIL_RE.test(custEmail)) { show('status', 'Enter the customer email so the customer gets a copy, or tick the box if the customer has no email address.', 'warn'); $('custEmail').focus(); return; }
-    try { localStorage.setItem('hoa-rep-email', repEmail); } catch (e) {}
-    var bad = extra.filter(function (a) { return !EMAIL_RE.test(a); });
-    if (bad.length) { show('status', 'This does not look like an email address: ' + esc(bad.join(', ')) + '. Fix it or remove it, then try again.', 'warn'); return; }
-    var cc = [], seen = {};
-    seen[SALES] = true;
-    [repEmail, custEmail].concat(extra).forEach(function (a) { var k = a.toLowerCase(); if (a && !seen[k]) { seen[k] = true; cc.push(a); } });
-    setBusy(true);
-    try {
-      var pdf = await makePdf();
-      if (!pdf) { hide('email-confirm'); return; }
-      var d = pdf.data;
-      ready = {
-        pdf: pdf, to: SALES, cc: cc,
-        subject: (d.signatures.buyer1 && (!d.secondBuyer || d.signatures.buyer2) ? 'Signed HOA / Security / EPA Addendum: ' : 'HOA / Security / EPA Addendum, buyer signature pending: ') + d.buyerName,
-        body: 'Attached is the HOA, Security System and EPA Contract Addendum.\n\nBuyer(s): ' + d.buyerName + '\nContract date: ' + d.contractDate + '\n' + d.stamp + '.'
-      };
-      ready.file = null;
-      try {
-        var f = new File([pdf.bytes], pdf.name, { type: 'application/pdf' });
-        if (navigator.canShare && navigator.canShare({ files: [f] })) ready.file = f;
-      } catch (e) {}
-      $('r-to').textContent = SALES; $('r-cc').textContent = cc.join(', ');
-      $('btn-share').hidden = !ready.file; $('share-steps').hidden = !ready.file; $('draft-steps').hidden = !!ready.file;
-      $('lnk-draft').href = 'mailto:' + encodeURIComponent(SALES) + '?cc=' + encodeURIComponent(cc.join(',')) + '&subject=' + encodeURIComponent(ready.subject) + '&body=' + encodeURIComponent(ready.body);
-      hide('email-confirm'); hide('status');
-      $('ready').hidden = false; $('ready').scrollIntoView({ block: 'center' });
-    } catch (e) { fail(e); } finally { setBusy(false); }
-  });
-
-  $('btn-copy').addEventListener('click', async function () {
-    if (!ready) return;
-    var text = [ready.to].concat(ready.cc).join(', '), ok = false;
-    try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {
-      try { var t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select(); ok = document.execCommand('copy'); t.remove(); } catch (e2) {}
-    }
-    $('btn-copy').textContent = ok ? 'Addresses copied' : 'Copy failed, select them above';
-    setTimeout(function () { $('btn-copy').textContent = 'Copy addresses'; }, 2500);
-  });
-  $('btn-share').addEventListener('click', async function () {
-    if (!ready || !ready.file) return;
-    try {
-      await navigator.share({ files: [ready.file], title: ready.subject, text: ready.body });
-      show('status', 'Handed <strong>' + esc(ready.pdf.name) + '</strong> to the share sheet. Check the mail app to confirm it sent.' + repNote(ready.pdf.data) + ready.pdf.cut, 'ok');
-    } catch (e) {
-      if (e && e.name === 'AbortError') return;
-      show('status', 'Sharing is not available here. Use Download PDF and Open email draft instead.', 'warn');
-    }
-  });
-  $('btn-ready-dl').addEventListener('click', function () { if (ready) saveFile(ready.pdf); });
 })();
 </script>
 </body>
