@@ -204,6 +204,7 @@ footer { color: var(--muted); font-size: 14px; padding: 0 4px; display: flex; ju
     <div class="actions">
       <button type="button" id="btn-email">Email signed PDF</button>
       <button type="button" class="primary" id="btn-download">Download signed PDF</button>
+      <button type="button" id="btn-image">View as image</button>
     </div>
     <div class="confirm" id="rsuite-steps" hidden>
       <h3>Next: attach it in rSuite Cloud</h3>
@@ -247,6 +248,10 @@ footer { color: var(--muted); font-size: 14px; padding: 0 4px; display: flex; ju
       </div>
     </div>
     <div id="status" class="msg ok" role="status" hidden></div>
+    <div id="image-view" hidden>
+      <div class="actions" style="justify-content:space-between;align-items:center"><p class="note">Press and hold the image, then tap Save to Photos.</p><button type="button" id="btn-image-close">Close image</button></div>
+      <img id="image-img" alt="Signed addendum" style="width:100%;border:1px solid var(--line);background:#fff;margin-top:10px">
+    </div>
     <p class="note">Download saves the signed PDF to the Files app on this device, and then shows how to attach it in rSuite Cloud. Email hands the PDF to the mail app on this device.</p>
   </section>
 
@@ -291,7 +296,7 @@ function hoaRichTokens(str) {
   return out;
 }
 
-async function buildHoaPdf(PDFLib, d, logoPng) {
+async function buildHoaPdf(PDFLib, d, logoPng, raster) {
   var T = HOA_TEXTS;
   var doc = await PDFLib.PDFDocument.create();
   var page = doc.addPage([612, 792]);
@@ -311,10 +316,12 @@ async function buildHoaPdf(PDFLib, d, logoPng) {
     return total * size;
   }
   var logo = logoPng ? await doc.embedPng(logoPng) : null;
+  var dom = new Map(); // PDF image -> browser image, for the picture version
+  if (raster && logo && raster.logo) dom.set(logo, raster.logo);
   var sigImgs = {}, who = ['rep', 'buyer1', 'buyer2'];
   for (var i = 0; i < who.length; i++) {
     var sg = d.signatures && d.signatures[who[i]];
-    if (sg && sg.png) sigImgs[who[i]] = await doc.embedPng(sg.png);
+    if (sg && sg.png) { sigImgs[who[i]] = await doc.embedPng(sg.png); if (raster && sg.canvas) dom.set(sigImgs[who[i]], sg.canvas); }
   }
 
   function userTokens(text, size, maxW) { // paragraphs of plain user text, long words broken to fit
@@ -487,17 +494,50 @@ async function buildHoaPdf(PDFLib, d, logoPng) {
     if (remarks.length >= notes.length) remarks = remarks.slice(0, Math.floor(remarks.length * 0.9)).replace(/\s+$/, '') + '...';
     else notes = notes.slice(0, Math.floor(notes.length * 0.9)).replace(/\s+$/, '') + '...';
   }
+  function footer() {
+    page.drawText('HOA, Security System, & EPA Contract Addendum (selected options only)', { x: M, y: 38, size: 8, font: I, color: black });
+    var pg = 'Page 1 of 1';
+    page.drawText(pg, { x: M + W - wid(I, pg, 8), y: 38, size: 8, font: I, color: black });
+    if (d.stamp) page.drawText(hoaCleanText(d.stamp), { x: M, y: 28, size: 6.5, font: R, color: grey });
+  }
   compose(size, notes, remarks, true);
+  footer();
 
-  page.drawText('HOA, Security System, & EPA Contract Addendum (selected options only)', { x: M, y: 38, size: 8, font: I, color: black });
-  var pg = 'Page 1 of 1';
-  page.drawText(pg, { x: M + W - wid(I, pg, 8), y: 38, size: 8, font: I, color: black });
-  if (d.stamp) page.drawText(hoaCleanText(d.stamp), { x: M, y: 28, size: 6.5, font: R, color: grey });
+  /* Same page again as a picture: replay the identical drawing calls onto a canvas. */
+  var canvas = null;
+  if (raster) {
+    var k = raster.scale || 2;
+    canvas = document.createElement('canvas');
+    canvas.width = Math.round(612 * k); canvas.height = Math.round(792 * k);
+    var ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    var css = function (c) { return 'rgb(' + Math.round(c.red * 255) + ',' + Math.round(c.green * 255) + ',' + Math.round(c.blue * 255) + ')'; };
+    var Y = function (y) { return (792 - y) * k; };
+    page = {
+      drawText: function (t, o) {
+        ctx.font = (o.font === B ? 'bold ' : o.font === I ? 'italic ' : '') + (o.size * k) + 'px Helvetica, Arial, "Liberation Sans", sans-serif';
+        ctx.fillStyle = css(o.color); ctx.textBaseline = 'alphabetic'; ctx.fillText(t, o.x * k, Y(o.y));
+      },
+      drawLine: function (o) {
+        ctx.beginPath(); ctx.lineWidth = o.thickness * k; ctx.strokeStyle = css(o.color); ctx.lineCap = o.lineCap === PDFLib.LineCapStyle.Round ? 'round' : 'butt';
+        ctx.moveTo(o.start.x * k, Y(o.start.y)); ctx.lineTo(o.end.x * k, Y(o.end.y)); ctx.stroke();
+      },
+      drawRectangle: function (o) {
+        ctx.lineWidth = o.borderWidth * k; ctx.strokeStyle = css(o.borderColor); ctx.strokeRect(o.x * k, Y(o.y + o.height), o.width * k, o.height * k);
+      },
+      drawImage: function (img, o) {
+        var el = dom.get(img); if (el) ctx.drawImage(el, o.x * k, Y(o.y + o.height), o.width * k, o.height * k);
+      }
+    };
+    compose(size, notes, remarks, true);
+    footer();
+  }
 
   doc.setTitle('HOA, Security System & EPA Contract Addendum' + (d.buyerName ? ' - ' + hoaCleanText(d.buyerName) : ''));
   var bytes = await doc.save();
   bytes.hoaBodySize = size;
   bytes.hoaTruncated = guard > 0;
+  bytes.hoaCanvas = canvas;
   return bytes;
 }
 
@@ -545,6 +585,7 @@ var LOGO_B64 = "iVBORw0KGgoAAAANSUhEUgAAANsAAAEDCAMAAACLR4GEAAAAYFBMVEX////7+/vq
 (function () {
   'use strict';
   var SALES = 'sales@rbagla.com';
+  var IMAGE_SCALE = 150 / 72; // picture version: letter page at 150 dpi
   var EMAIL_RE = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/;
   var $ = function (id) { return document.getElementById(id); };
   var busy = false;
@@ -614,6 +655,7 @@ var LOGO_B64 = "iVBORw0KGgoAAAANSUhEUgAAANsAAAEDCAMAAACLR4GEAAAAYFBMVEX////7+/vq
       var c = document.createElement('canvas');
       c.width = Math.max(2, Math.round(x1 - x0)); c.height = Math.max(2, Math.round(y1 - y0));
       var k = c.getContext('2d'); k.translate(-x0, -y0); paint(k, W, H, lw, strokes);
+      self.lastCanvas = c;
       var b = atob(c.toDataURL('image/png').split(',')[1]), u = new Uint8Array(b.length);
       for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
       return u;
@@ -673,7 +715,7 @@ var LOGO_B64 = "iVBORw0KGgoAAAANSUhEUgAAANsAAAEDCAMAAACLR4GEAAAAYFBMVEX////7+/vq
     if (!$('buyer2-block').hidden && pads.buyer2.isEmpty()) missing.push(['date-buyer2', 'Section 5: the second buyer needs to sign, or remove the second buyer.']);
     ['buyer1', 'buyer2', 'rep'].forEach(function (k) {
       if (k === 'buyer2' && $('buyer2-block').hidden) return;
-      if (!pads[k].isEmpty()) d.signatures[k] = { png: pads[k].png(), date: val('date-' + k) };
+      if (!pads[k].isEmpty()) d.signatures[k] = { png: pads[k].png(), date: val('date-' + k), canvas: pads[k].lastCanvas };
     });
     var now = new Date(), t;
     try { t = now.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }); } catch (e) { t = now.toTimeString().slice(0, 5); }
@@ -690,9 +732,9 @@ var LOGO_B64 = "iVBORw0KGgoAAAANSUhEUgAAANsAAAEDCAMAAACLR4GEAAAAYFBMVEX////7+/vq
   function b64ToBytes(s) { var b = atob(s), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
   function bytesToB64(u) { var s = '', n = 0x8000; for (var i = 0; i < u.length; i += n) s += String.fromCharCode.apply(null, u.subarray(i, i + n)); return btoa(s); }
 
-  async function makePdf() {
+  async function makePdf(wantImage, checked) {
     hide('status');
-    var c = collect();
+    var c = checked || collect();
     if (c.missing.length) {
       show('problems', 'A few things are still needed:<ul>' + c.missing.map(function (m) { return '<li>' + esc(m[1]) + '</li>'; }).join('') + '</ul>', 'warn');
       var first = $(c.missing[0][0]);
@@ -701,16 +743,22 @@ var LOGO_B64 = "iVBORw0KGgoAAAANSUhEUgAAANsAAAEDCAMAAACLR4GEAAAAYFBMVEX////7+/vq
     }
     hide('problems');
     if (!window.PDFLib) { show('problems', 'The PDF tool did not load. Check the connection, reload the page and try again.', 'warn'); return null; }
-    var bytes = await buildHoaPdf(window.PDFLib, c.data, b64ToBytes(LOGO_B64));
-    return { bytes: bytes, name: fileName(c.data), data: c.data, cut: bytes.hoaTruncated ? ' The notes or remarks were too long for one page and were shortened in the PDF.' : '' };
+    var raster = null;
+    if (wantImage) {
+      var li = new Image(); li.src = 'data:image/png;base64,' + LOGO_B64;
+      await new Promise(function (res) { li.onload = res; li.onerror = res; });
+      raster = { scale: IMAGE_SCALE, logo: li };
+    }
+    var bytes = await buildHoaPdf(window.PDFLib, c.data, b64ToBytes(LOGO_B64), raster);
+    return { canvas: bytes.hoaCanvas, bytes: bytes, name: fileName(c.data), data: c.data, cut: bytes.hoaTruncated ? ' The notes or remarks were too long for one page and were shortened in the PDF.' : '' };
   }
 
   function setBusy(on) {
     busy = on;
-    ['btn-download', 'btn-email', 'btn-prepare'].forEach(function (id) { $(id).disabled = on; });
+    ['btn-download', 'btn-email', 'btn-prepare', 'btn-image'].forEach(function (id) { $(id).disabled = on; });
   }
   var ready = null; // { pdf, to, cc, subject, body }
-  function stale() { ready = null; $('ready').hidden = true; $('rsuite-steps').hidden = true; }
+  function stale() { ready = null; $('ready').hidden = true; $('rsuite-steps').hidden = true; $('image-view').hidden = true; }
   ['input', 'change', 'pointerdown'].forEach(function (ev) {
     document.addEventListener(ev, function (e) {
       if (e.target && e.target.closest && !e.target.closest('#finish') && !e.target.closest('#btn-reset')) stale();
@@ -738,6 +786,37 @@ var LOGO_B64 = "iVBORw0KGgoAAAANSUhEUgAAANsAAAEDCAMAAACLR4GEAAAAYFBMVEX////7+/vq
       $('rsuite-steps').hidden = false;
     } catch (e) { fail(e); } finally { setBusy(false); }
   });
+
+  var imageUrl = null;
+  $('btn-image').addEventListener('click', async function () {
+    if (busy) return;
+    hide('email-confirm'); hide('status');
+    var c = collect(), tab = null;
+    // The new tab has to be opened right at the tap, before the image exists, or Safari blocks it.
+    if (!c.missing.length) { try { tab = window.open('', '_blank'); } catch (e) {} }
+    if (tab) { try { tab.document.write('<!DOCTYPE html><meta name="viewport" content="width=device-width, initial-scale=1"><title>Preparing image</title><p style="font:17px -apple-system,Helvetica,Arial,sans-serif;padding:20px">Preparing the image.</p>'); tab.document.close(); } catch (e) {} }
+    setBusy(true);
+    try {
+      var pdf = await makePdf(true, c);
+      if (!pdf) { if (tab) tab.close(); return; }
+      var blob = await new Promise(function (res) { pdf.canvas.toBlob(res, 'image/jpeg', 0.82); });
+      if (imageUrl) URL.revokeObjectURL(imageUrl);
+      imageUrl = URL.createObjectURL(blob);
+      var name = pdf.name.replace(/\.pdf$/, '.jpg'), kb = Math.round(blob.size / 1024), shown = false;
+      if (tab && !tab.closed) {
+        try {
+          tab.document.open();
+          tab.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' + esc(name) + '</title><style>body{margin:0;background:#e9ece8;font:15px -apple-system,Helvetica,Arial,sans-serif}p{margin:0;padding:10px 14px;background:#1a211c;color:#fff}img{display:block;width:100%;max-width:1275px;margin:0 auto;background:#fff}</style></head><body><p>Press and hold the page, then tap Save to Photos.</p><img alt="Signed addendum" src="' + imageUrl + '"></body></html>');
+          tab.document.close(); shown = true;
+        } catch (e) {}
+      }
+      if (!shown) { // new tabs blocked: show it on this page instead
+        $('image-img').src = imageUrl; $('image-view').hidden = false; $('image-view').scrollIntoView({ block: 'start' });
+      }
+      show('status', (shown ? 'The image opened in a new tab.' : 'The image is shown below.') + ' It is a one-page JPEG, about ' + kb + ' KB.' + repNote(pdf.data) + pdf.cut, 'ok');
+    } catch (e) { if (tab) { try { tab.close(); } catch (e2) {} } fail(e); } finally { setBusy(false); }
+  });
+  $('btn-image-close').addEventListener('click', function () { $('image-view').hidden = true; });
 
   $('btn-email').addEventListener('click', function () { hide('status'); stale(); $('email-confirm').hidden = false; $($('repEmail').value ? 'custEmail' : 'repEmail').focus(); });
   $('btn-cancel-send').addEventListener('click', function () { hide('email-confirm'); });
