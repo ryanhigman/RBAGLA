@@ -173,6 +173,8 @@ footer { color: var(--muted); font-size: 14px; padding: 0 4px; display: flex; ju
     <h2 id="s-sign"><span class="n">5</span> Signatures</h2>
     <p>By signing below, I (We) hereby agree to the terms and conditions listed on this page and the previous pages of this Contract Addendum. If property was <u><strong>built before 1978</strong></u>, I (We), also hereby acknowledge the receipt of the Lead pamphlet.</p>
 
+    <p class="note">Buyer signatures are optional here. Leave a signature blank if the buyer will sign later, for example through DocuSign. The line stays empty on the PDF.</p>
+
     <div class="sig" data-sig="buyer1">
       <div class="sig-head"><h3>Buyer&rsquo;s signature</h3><button type="button" class="quiet" data-clear>Clear signature</button></div>
       <div class="pad-wrap"><canvas aria-label="Buyer signature. Sign with a finger, stylus or mouse."></canvas><span class="base"></span><span class="hint">Sign above the line</span></div>
@@ -462,7 +464,7 @@ async function buildHoaPdf(PDFLib, d, logoPng, raster) {
     y -= s * 0.2;
     var rowH = Math.max(23, Math.min(31, s * 3.3));
     var sigRows = [['rep', 'SALES PERSON SIGNATURE:'], ['buyer1', 'BUYER’S SIGNATURE:']];
-    if (sigImgs.buyer2) sigRows.push(['buyer2', 'BUYER’S SIGNATURE:']);
+    if (sigImgs.buyer2 || d.secondBuyer) sigRows.push(['buyer2', 'BUYER’S SIGNATURE:']);
     sigRows.forEach(function (r) {
       var base = y - rowH + 4, lab = 8, lx = M + IND + wid(B, 'SALES PERSON SIGNATURE:', lab) + 5, le = 392;
       if (draw) {
@@ -711,15 +713,15 @@ var LOGO_B64 = "iVBORw0KGgoAAAANSUhEUgAAANsAAAEDCAMAAACLR4GEAAAAYFBMVEX////7+/vq
     if (d.hoa === 'yes' && !d.hoaAction) missing.push(['act-proceed', 'Section 2: choose Proceed or Delay.']);
     if (!d.alarm) missing.push(['alarm-none', 'Section 3: choose the security alarm option that applies.']);
     if (!d.epa) missing.push(['epa-after', 'Section 4: choose when the property was built.']);
-    if (pads.buyer1.isEmpty()) missing.push(['date-buyer1', 'Section 5: the buyer needs to sign.']);
-    if (!$('buyer2-block').hidden && pads.buyer2.isEmpty()) missing.push(['date-buyer2', 'Section 5: the second buyer needs to sign, or remove the second buyer.']);
     ['buyer1', 'buyer2', 'rep'].forEach(function (k) {
       if (k === 'buyer2' && $('buyer2-block').hidden) return;
       if (!pads[k].isEmpty()) d.signatures[k] = { png: pads[k].png(), date: val('date-' + k), canvas: pads[k].lastCanvas };
     });
     var now = new Date(), t;
     try { t = now.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }); } catch (e) { t = now.toTimeString().slice(0, 5); }
-    d.stamp = 'Completed and signed electronically on ' + today() + ' at ' + t;
+    d.secondBuyer = !$('buyer2-block').hidden;
+    var allSigned = d.signatures.buyer1 && (!d.secondBuyer || d.signatures.buyer2);
+    d.stamp = (allSigned ? 'Completed and signed electronically on ' : 'Prepared electronically on ') + today() + ' at ' + t + (allSigned ? '' : '. Buyer signature pending');
     return { data: d, missing: missing };
   }
 
@@ -750,7 +752,7 @@ var LOGO_B64 = "iVBORw0KGgoAAAANSUhEUgAAANsAAAEDCAMAAACLR4GEAAAAYFBMVEX////7+/vq
       raster = { scale: IMAGE_SCALE, logo: li };
     }
     var bytes = await buildHoaPdf(window.PDFLib, c.data, b64ToBytes(LOGO_B64), raster);
-    return { canvas: bytes.hoaCanvas, bytes: bytes, name: fileName(c.data), data: c.data, cut: bytes.hoaTruncated ? ' The notes or remarks were too long for one page and were shortened in the PDF.' : '' };
+    return { canvas: bytes.hoaCanvas, bytes: bytes, name: fileName(c.data), data: c.data, cut: (c.data.signatures.buyer1 && (!c.data.secondBuyer || c.data.signatures.buyer2) ? '' : ' Note: a buyer signature line is blank on this copy.') + (bytes.hoaTruncated ? ' The notes or remarks were too long for one page and were shortened in the PDF.' : '') };
   }
 
   function setBusy(on) {
@@ -840,8 +842,8 @@ var LOGO_B64 = "iVBORw0KGgoAAAANSUhEUgAAANsAAAEDCAMAAACLR4GEAAAAYFBMVEX////7+/vq
       var d = pdf.data;
       ready = {
         pdf: pdf, to: SALES, cc: cc,
-        subject: 'Signed HOA / Security / EPA Addendum: ' + d.buyerName,
-        body: 'Attached is the signed HOA, Security System and EPA Contract Addendum.\n\nBuyer(s): ' + d.buyerName + '\nContract date: ' + d.contractDate + '\n' + d.stamp + '.'
+        subject: (d.signatures.buyer1 && (!d.secondBuyer || d.signatures.buyer2) ? 'Signed HOA / Security / EPA Addendum: ' : 'HOA / Security / EPA Addendum, buyer signature pending: ') + d.buyerName,
+        body: 'Attached is the HOA, Security System and EPA Contract Addendum.\n\nBuyer(s): ' + d.buyerName + '\nContract date: ' + d.contractDate + '\n' + d.stamp + '.'
       };
       ready.file = null;
       try {
